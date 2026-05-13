@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Population Growth Simulator</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #182421;
+      --muted: #5e6d67;
+      --paper: #f7f5ef;
+      --panel: #ffffff;
+      --line: #0f8b8d;
+      --line-soft: #bde5e6;
+      --capacity: #e56b4f;
+      --grid: #d9ddd6;
+      --accent: #6b8f3f;
+      --accent-dark: #426020;
+      --warning: #b45309;
+      --shadow: 0 18px 42px rgba(24, 36, 33, 0.12);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 260px),
+        var(--paper);
+      color: var(--ink);
+    }
+
+    main {
+      width: min(1180px, calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 32px;
+    }
+
+    header {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 3.8vw, 4.2rem);
+      line-height: 0.98;
+      letter-spacing: 0;
+    }
+
+    header p {
+      width: min(760px, 100%);
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.02rem;
+      line-height: 1.55;
+    }
+
+    .simulator {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .controls,
+    .graph-panel,
+    .metric {
+      background: var(--panel);
+      border: 1px solid rgba(24, 36, 33, 0.1);
+      box-shadow: var(--shadow);
+      border-radius: 8px;
+    }
+
+    .controls {
+      display: grid;
+      gap: 18px;
+      padding: 18px;
+    }
+
+    .control-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .control-heading h2,
+    .graph-title h2 {
+      margin: 0;
+      font-size: 1rem;
+      letter-spacing: 0;
+    }
+
+    button {
+      border: 1px solid rgba(24, 36, 33, 0.18);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 8px;
+      min-height: 38px;
+      padding: 0 13px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+    }
+
+    button:hover {
+      border-color: rgba(15, 139, 141, 0.6);
+      background: #f2fbfb;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .control {
+      display: grid;
+      gap: 8px;
+    }
+
+    .control label {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      font-weight: 750;
+      line-height: 1.2;
+    }
+
+    .control output {
+      min-width: 78px;
+      color: var(--muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--line);
+      cursor: pointer;
+    }
+
+    .range-ends {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      display: grid;
+      gap: 4px;
+      padding: 12px 13px;
+      box-shadow: none;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .metric strong {
+      font-size: 1.22rem;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric.note {
+      border-left: 4px solid var(--accent);
+    }
+
+    .graph-panel {
+      display: grid;
+      grid-template-rows: auto minmax(320px, 1fr) auto;
+      gap: 12px;
+      padding: 18px;
+      min-height: 560px;
+    }
+
+    .graph-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .swatch {
+      width: 18px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--line);
+    }
+
+    .swatch.capacity {
+      background: var(--capacity);
+    }
+
+    .chart-wrap {
+      position: relative;
+      min-height: 320px;
+      border: 1px solid rgba(24, 36, 33, 0.1);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fbfcfa;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 320px;
+    }
+
+    .axis-label {
+      fill: var(--muted);
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .tick-label {
+      fill: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .grid-line {
+      stroke: var(--grid);
+      stroke-width: 1;
+    }
+
+    .axis-line {
+      stroke: rgba(24, 36, 33, 0.55);
+      stroke-width: 1.4;
+    }
+
+    .capacity-line {
+      stroke: var(--capacity);
+      stroke-width: 2.4;
+      stroke-dasharray: 9 8;
+    }
+
+    .growth-area {
+      fill: url(#areaFill);
+      opacity: 0.78;
+    }
+
+    .growth-line {
+      fill: none;
+      stroke: var(--line);
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .final-dot {
+      fill: var(--line);
+      stroke: #fff;
+      stroke-width: 4;
+    }
+
+    .capacity-label-bg {
+      fill: #fff;
+      stroke: rgba(229, 107, 79, 0.28);
+    }
+
+    .capacity-label {
+      fill: #88422f;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .chart-caption {
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .formula {
+      color: var(--ink);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .status {
+      color: var(--accent-dark);
+      font-weight: 750;
+    }
+
+    .status.decline {
+      color: var(--warning);
+    }
+
+    .status.flat {
+      color: var(--muted);
+    }
+
+    @media (max-width: 860px) {
+      main {
+        width: min(100vw - 24px, 720px);
+        padding-top: 20px;
+      }
+
+      .simulator {
+        grid-template-columns: 1fr;
+      }
+
+      .graph-panel {
+        min-height: 470px;
+      }
+
+      .graph-title,
+      .chart-caption {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .legend {
+        justify-content: flex-start;
+      }
+    }
+
+    @media (max-width: 520px) {
+      header p {
+        font-size: 0.96rem;
+      }
+
+      .controls,
+      .graph-panel {
+        padding: 14px;
+      }
+
+      .control label {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .control output {
+        min-width: 0;
+        text-align: left;
+      }
+
+      .chart-wrap,
+      svg {
+        min-height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Population Growth Simulator</h1>
+      <p>Explore how birth rate, death rate, and carrying capacity shape a population over 50 generations.</p>
+    </header>
+
+    <section class="simulator" aria-label="Interactive population growth simulation">
+      <aside class="controls" aria-label="Simulation controls">
+        <div class="control-heading">
+          <h2>Model Controls</h2>
+          <button type="button" id="resetButton" aria-label="Reset model controls">Reset</button>
+        </div>
+
+        <div class="control">
+          <label for="birthRate">
+            Birth rate
+            <output id="birthRateValue" for="birthRate"></output>
+          </label>
+          <input id="birthRate" type="range" min="0" max="1" step="0.01" value="0.32">
+          <div class="range-ends" aria-hidden="true"><span>0.00</span><span>1.00</span></div>
+        </div>
+
+        <div class="control">
+          <label for="deathRate">
+            Death rate
+            <output id="deathRateValue" for="deathRate"></output>
+          </label>
+          <input id="deathRate" type="range" min="0" max="1" step="0.01" value="0.08">
+          <div class="range-ends" aria-hidden="true"><span>0.00</span><span>1.00</span></div>
+        </div>
+
+        <div class="control">
+          <label for="carryingCapacity">
+            Carrying capacity
+            <output id="carryingCapacityValue" for="carryingCapacity"></output>
+          </label>
+          <input id="carryingCapacity" type="range" min="100" max="2000" step="50" value="1000">
+          <div class="range-ends" aria-hidden="true"><span>100</span><span>2,000</span></div>
+        </div>
+
+        <div class="control">
+          <label for="initialPopulation">
+            Starting population
+            <output id="initialPopulationValue" for="initialPopulation"></output>
+          </label>
+          <input id="initialPopulation" type="range" min="10" max="1000" step="10" value="60">
+          <div class="range-ends" aria-hidden="true"><span>10</span><span>1,000</span></div>
+        </div>
+
+        <div class="metrics" aria-label="Model readouts">
+          <div class="metric">
+            <span>Net growth rate</span>
+            <strong id="netGrowth">0.24</strong>
+          </div>
+          <div class="metric">
+            <span>Generation 50</span>
+            <strong id="finalPopulation">0</strong>
+          </div>
+          <div class="metric note">
+            <span>Pattern</span>
+            <strong id="patternText">Growth slows near capacity</strong>
+          </div>
+        </div>
+      </aside>
+
+      <section class="graph-panel" aria-label="Population growth graph">
+        <div class="graph-title">
+          <h2>Population Over Time</h2>
+          <div class="legend" aria-label="Graph legend">
+            <span class="legend-item"><span class="swatch"></span>Population</span>
+            <span class="legend-item"><span class="swatch capacity"></span>Carrying capacity</span>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <svg id="chart" role="img" aria-labelledby="chartTitle chartDescription" viewBox="0 0 820 430" preserveAspectRatio="none">
+            <title id="chartTitle">Population growth curve</title>
+            <desc id="chartDescription">A line graph showing population size over 50 generations.</desc>
+            <defs>
+              <linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="#0f8b8d" stop-opacity="0.26"></stop>
+                <stop offset="100%" stop-color="#0f8b8d" stop-opacity="0.02"></stop>
+              </linearGradient>
+            </defs>
+            <g id="gridLayer"></g>
+            <path id="areaPath" class="growth-area"></path>
+            <line id="capacityLine" class="capacity-line"></line>
+            <path id="growthPath" class="growth-line"></path>
+            <circle id="finalDot" class="final-dot" r="7"></circle>
+            <g id="labelLayer"></g>
+          </svg>
+        </div>
+
+        <div class="chart-caption">
+          <span id="captionText" class="status">The population rises quickly, then levels off as resources become limiting.</span>
+          <span class="formula">dN/dt = rN(1 - N/K)</span>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const defaults = {
+      birthRate: 0.32,
+      deathRate: 0.08,
+      carryingCapacity: 1000,
+      initialPopulation: 60
+    };
+
+    const generations = 50;
+    const margin = { top: 32, right: 34, bottom: 48, left: 68 };
+    const width = 820;
+    const height = 430;
+    const plotWidth = width - margin.left - margin.right;
+    const plotHeight = height - margin.top - margin.bottom;
+
+    const sliders = {
+      birthRate: document.getElementById("birthRate"),
+      deathRate: document.getElementById("deathRate"),
+      carryingCapacity: document.getElementById("carryingCapacity"),
+      initialPopulation: document.getElementById("initialPopulation")
+    };
+
+    const outputs = {
+      birthRate: document.getElementById("birthRateValue"),
+      deathRate: document.getElementById("deathRateValue"),
+      carryingCapacity: document.getElementById("carryingCapacityValue"),
+      initialPopulation: document.getElementById("initialPopulationValue")
+    };
+
+    const elements = {
+      netGrowth: document.getElementById("netGrowth"),
+      finalPopulation: document.getElementById("finalPopulation"),
+      patternText: document.getElementById("patternText"),
+      captionText: document.getElementById("captionText"),
+      gridLayer: document.getElementById("gridLayer"),
+      labelLayer: document.getElementById("labelLayer"),
+      growthPath: document.getElementById("growthPath"),
+      areaPath: document.getElementById("areaPath"),
+      capacityLine: document.getElementById("capacityLine"),
+      finalDot: document.getElementById("finalDot"),
+      chartDescription: document.getElementById("chartDescription")
+    };
+
+    const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+    function valueOf(id) {
+      return Number(sliders[id].value);
+    }
+
+    function formatRate(value) {
+      return value.toFixed(2);
+    }
+
+    function formatPopulation(value) {
+      return numberFormat.format(Math.round(value));
+    }
+
+    function simulate({ birthRate, deathRate, carryingCapacity, initialPopulation }) {
+      const r = birthRate - deathRate;
+      const values = [{ generation: 0, population: initialPopulation }];
+      let population = initialPopulation;
+
+      for (let generation = 1; generation <= generations; generation += 1) {
+        const densityLimit = 1 - population / carryingCapacity;
+        population += r * population * densityLimit;
+        population = Math.max(0, population);
+        values.push({ generation, population });
+      }
+
+      return values;
+    }
+
+    function makeLinePath(points) {
+      return points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ");
+    }
+
+    function describePattern(r, start, final, capacity) {
+      if (Math.abs(r) < 0.005) {
+        return {
+          label: "Nearly stable",
+          caption: "Births and deaths are balanced, so the population changes very little.",
+          className: "status flat"
+        };
+      }
+
+      if (r < 0) {
+        return {
+          label: "Decline",
+          caption: "Deaths exceed births, so the population shrinks over time.",
+          className: "status decline"
+        };
+      }
+
+      if (start > capacity) {
+        return {
+          label: "Overshoot correction",
+          caption: "The population starts above capacity, then drops toward the resource limit.",
+          className: "status"
+        };
+      }
+
+      if (final > capacity * 0.92) {
+        return {
+          label: "Levels near capacity",
+          caption: "Growth is fastest early, then slows as the population approaches carrying capacity.",
+          className: "status"
+        };
+      }
+
+      return {
+        label: "Still increasing",
+        caption: "The population is growing, but has not reached the carrying capacity yet.",
+        className: "status"
+      };
+    }
+
+    function drawGrid(yMax) {
+      const xTicks = [0, 10, 20, 30, 40, 50];
+      const yTicks = [0, 0.25, 0.5, 0.75, 1].map((portion) => portion * yMax);
+      const pieces = [];
+
+      xTicks.forEach((tick) => {
+        const x = margin.left + (tick / generations) * plotWidth;
+        pieces.push(`<line class="grid-line" x1="${x}" y1="${margin.top}" x2="${x}" y2="${height - margin.bottom}"></line>`);
+        pieces.push(`<text class="tick-label" x="${x}" y="${height - 17}" text-anchor="middle">${tick}</text>`);
+      });
+
+      yTicks.forEach((tick) => {
+        const y = margin.top + plotHeight - (tick / yMax) * plotHeight;
+        pieces.push(`<line class="grid-line" x1="${margin.left}" y1="${y}" x2="${width - margin.right}" y2="${y}"></line>`);
+        pieces.push(`<text class="tick-label" x="${margin.left - 12}" y="${y + 4}" text-anchor="end">${formatPopulation(tick)}</text>`);
+      });
+
+      pieces.push(`<line class="axis-line" x1="${margin.left}" y1="${height - margin.bottom}" x2="${width - margin.right}" y2="${height - margin.bottom}"></line>`);
+      pieces.push(`<line class="axis-line" x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${height - margin.bottom}"></line>`);
+      pieces.push(`<text class="axis-label" x="${width / 2}" y="${height - 6}" text-anchor="middle">Generation</text>`);
+      pieces.push(`<text class="axis-label" x="18" y="${height / 2}" text-anchor="middle" transform="rotate(-90 18 ${height / 2})">Population size</text>`);
+
+      elements.gridLayer.innerHTML = pieces.join("");
+    }
+
+    function update() {
+      const settings = {
+        birthRate: valueOf("birthRate"),
+        deathRate: valueOf("deathRate"),
+        carryingCapacity: valueOf("carryingCapacity"),
+        initialPopulation: valueOf("initialPopulation")
+      };
+
+      const r = settings.birthRate - settings.deathRate;
+      const data = simulate(settings);
+      const maxPopulation = Math.max(settings.carryingCapacity, ...data.map((point) => point.population));
+      const yMax = Math.ceil((maxPopulation * 1.12) / 100) * 100;
+      const xScale = (generation) => margin.left + (generation / generations) * plotWidth;
+      const yScale = (population) => margin.top + plotHeight - (population / yMax) * plotHeight;
+      const points = data.map((point) => ({
+        x: xScale(point.generation),
+        y: yScale(point.population)
+      }));
+      const final = data[data.length - 1];
+      const finalPoint = points[points.length - 1];
+      const capacityY = yScale(settings.carryingCapacity);
+      const pattern = describePattern(r, settings.initialPopulation, final.population, settings.carryingCapacity);
+
+      outputs.birthRate.textContent = formatRate(settings.birthRate);
+      outputs.deathRate.textContent = formatRate(settings.deathRate);
+      outputs.carryingCapacity.textContent = formatPopulation(settings.carryingCapacity);
+      outputs.initialPopulation.textContent = formatPopulation(settings.initialPopulation);
+
+      elements.netGrowth.textContent = formatRate(r);
+      elements.finalPopulation.textContent = formatPopulation(final.population);
+      elements.patternText.textContent = pattern.label;
+      elements.captionText.textContent = pattern.caption;
+      elements.captionText.className = pattern.className;
+      elements.chartDescription.textContent = `A line graph showing a population that ends at ${formatPopulation(final.population)} after 50 generations. Carrying capacity is ${formatPopulation(settings.carryingCapacity)}.`;
+
+      drawGrid(yMax);
+
+      elements.growthPath.setAttribute("d", makeLinePath(points));
+      elements.areaPath.setAttribute("d", `${makeLinePath(points)} L ${xScale(generations).toFixed(2)} ${yScale(0).toFixed(2)} L ${xScale(0).toFixed(2)} ${yScale(0).toFixed(2)} Z`);
+      elements.capacityLine.setAttribute("x1", margin.left);
+      elements.capacityLine.setAttribute("x2", width - margin.right);
+      elements.capacityLine.setAttribute("y1", capacityY);
+      elements.capacityLine.setAttribute("y2", capacityY);
+      elements.finalDot.setAttribute("cx", finalPoint.x);
+      elements.finalDot.setAttribute("cy", finalPoint.y);
+
+      const labelX = width - margin.right - 132;
+      const labelY = Math.max(margin.top + 18, Math.min(height - margin.bottom - 16, capacityY - 10));
+      elements.labelLayer.innerHTML = `
+        <rect class="capacity-label-bg" x="${labelX}" y="${labelY - 18}" width="132" height="26" rx="6"></rect>
+        <text class="capacity-label" x="${labelX + 10}" y="${labelY}">K = ${formatPopulation(settings.carryingCapacity)}</text>
+      `;
+    }
+
+    Object.values(sliders).forEach((slider) => {
+      slider.addEventListener("input", update);
+    });
+
+    document.getElementById("resetButton").addEventListener("click", () => {
+      Object.entries(defaults).forEach(([id, value]) => {
+        sliders[id].value = value;
+      });
+      update();
+    });
+
+    update();
+  </script>
+</body>
+</html>
